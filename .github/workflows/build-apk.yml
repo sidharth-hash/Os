@@ -1,0 +1,62 @@
+
+name: Build NEXUS Companion APK
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract build package
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -name 'NEXUS-v2.0-Cloud-Build-Package*.zip' -print -quit)
+          test -n "$ZIP_FILE"
+          mkdir -p /tmp/nexus-package
+          unzip -q "$ZIP_FILE" -d /tmp/nexus-package
+          ROOT=$(find /tmp/nexus-package -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)
+          test -n "$ROOT"
+          test -d "$ROOT/app"
+          echo "NEXUS_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Build APK
+        run: |
+          cd "$NEXUS_ROOT"
+          gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Companion-debug-APK
+          path: ${{ env.NEXUS_ROOT }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          
